@@ -294,7 +294,7 @@ static uint8_t file_buf[1024 * 128]; // 128k
 
 void Host_WriteConfiguration(void) {
   char buffer[8];
-  uint16 crc;
+  uint16_t crc;
   int filesize, total, head_len = 1664;
   char vmu_path[21];
   uint8_t *ptr; // FIXED: Changed from char* to uint8_t* to match file_buf type
@@ -443,8 +443,8 @@ void Host_ReadConfiguration(void) {
   FILE *f;
   char path[32], buffer[32];
   int head_len;
-  uint16 icons_n, crc, eyec_t;
-  uint32 data_len;
+  uint16_t icons_n, crc, eyec_t;
+  uint32_t data_len;
 
   // Build the VMU path
   sprintf(path, "/vmu/%c%d/%s_CFG", (int)vmu_port.value + 'a',

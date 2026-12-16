@@ -18,7 +18,7 @@
 #ifdef _arch_dreamcast
 #include <malloc.h>
 #include <dc/pvr.h>
-#include <sys/dirent.h>
+#include <dirent.h>
 #else
 #include <dirent.h>
 #endif

@@ -3264,7 +3264,7 @@ void M_GameOptions_Key (int key)
 /* MAPLIST MENU */
 
 #ifdef _arch_dreamcast
-#include <sys/dirent.h>
+#include <dirent.h>
 #else
 #include <dirent.h>
 #endif
@@ -3381,7 +3381,11 @@ void M_Menu_MapList_f(void)
         extern qboolean com_modified;
         if (!com_modified)
         {
+            #ifdef _arch_dreamcast
+            numFiles = dc_scandir(va("%s/maps", GAMENAME), &nombres, isFile, dc_alphasort);
+#else
             numFiles = scandir(va("%s/maps", GAMENAME), &nombres, isFile, alphasort);
+#endif
 		} else {
 			#ifdef _arch_dreamcast
 			extern char			gamepath[128];
@@ -3391,7 +3395,7 @@ void M_Menu_MapList_f(void)
 
 			char *test = va("%s/maps", gamepath);
 			#ifdef _arch_dreamcast
-			numFiles = scandir(test, &nombres, isFile, dc_alphasort);
+			numFiles = dc_scandir(test, &nombres, isFile, dc_alphasort);
 			#else
 			numFiles = scandir(test, &nombres, isFile, alphasort);
 			#endif

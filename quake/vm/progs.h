@@ -38,7 +38,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #define gzclose(x) fclose(x)
 #define zlib_getlength(x) (128000)
 #endif
-#include <zlib/zlib.h>
+#include <zlib.h>
 #endif
 
 typedef union eval_s

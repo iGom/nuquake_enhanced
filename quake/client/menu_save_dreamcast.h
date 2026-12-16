@@ -10,55 +10,53 @@ int load_cursor;		// 0 < load_cursor < MAX_SAVEGAMES
 #define	MAX_SAVEGAMES		12
 char	m_filenames[MAX_SAVEGAMES][SAVEGAME_COMMENT_LENGTH+1];
 int	loadable[MAX_SAVEGAMES];
-static qboolean saves_checked = false;
+
 
 void M_ScanSaves (void)
 {
-	if(saves_checked)
-		return;
+    int i;
+    uint16_t killed, total;
+    char name[MAX_OSPATH/2], kills[20];
+    unsigned char header[64];
+    file_t f;
 
-	int	i;
-	uint16	killed, total;
-	char	name[MAX_OSPATH/2], appname[16], mapname[22], kills[20];
-	file_t	f;
+    vm_dev = maple_enum_dev((int)vmu_port.value, (int)vmu_unit.value);
+    vmu_freeblocks = VMU_GetFreeblocks();
 
-	vm_dev = maple_enum_dev((int)vmu_port.value, (int)vmu_unit.value);
-	vmu_freeblocks = VMU_GetFreeblocks();
+    for (i = 0; i < MAX_SAVEGAMES; i++)
+    {
+        strcpy(m_filenames[i], "--- UNUSED SLOT ---");
+        loadable[i] = false;
 
-	for (i=0 ; i<MAX_SAVEGAMES ; i++)
-	{
-		strcpy (m_filenames[i], "--- UNUSED SLOT ---");
-		loadable[i] = false;
+        snprintf(name, sizeof(name), "/vmu/%c%d/%s_G%02d",
+                 (int)vmu_port.value + 'a',
+                 (int)vmu_unit.value, VMU_NAME, i);
 
-		sprintf (name, "/vmu/%c%d/%s_G%02d", (char)vmu_port.value+'a', (char)vmu_unit.value, VMU_NAME, i);
-		f = fs_open (name, O_RDONLY);	
-		if(f == -1){
-				fs_close(f);
-				continue;
-		}
-		loadable[i] = true;
-			
-		fs_seek(f, 48, SEEK_SET);
-		fs_read(f, appname, 16);
+        f = fs_open(name, O_RDONLY | O_META);
+        if (f == FILEHND_INVALID)
+            continue;
 
-		fs_seek(f, 16, SEEK_SET);
-		fs_read(f, mapname, 22);
+        ssize_t n = fs_read(f, header, sizeof(header));
+        fs_close(f);
 
-		fs_seek(f, 44, SEEK_SET);
-		fs_read(f, &killed, 2);
-		fs_read(f, &total, 2);
+        if (n != sizeof(header) ||
+            memcmp(header + 48, APP_NAME, 16) != 0)
+            continue;
 
-		memset(m_filenames[i],' ',SAVEGAME_COMMENT_LENGTH);
+        memcpy(&killed, header + 44, 2);
+        memcpy(&total, header + 46, 2);
 
-		memcpy(m_filenames[i], mapname, 22);
-		sprintf(kills, "kills:%3i/%3i", killed, total);
-		memcpy(m_filenames[i]+22, kills, strlen(kills));
+        memset(m_filenames[i], ' ', SAVEGAME_COMMENT_LENGTH);
+        memcpy(m_filenames[i], header + 16, 22);
 
-		m_filenames[i][SAVEGAME_COMMENT_LENGTH] = '\0';
+        snprintf(kills, sizeof(kills), "kills:%3i/%3i", killed, total);
+        memcpy(m_filenames[i] + 22, kills,
+               strlen(kills) < SAVEGAME_COMMENT_LENGTH - 22
+                   ? strlen(kills) : SAVEGAME_COMMENT_LENGTH - 22);
 
-		fs_close(f);
-	}
-	saves_checked = true;
+        m_filenames[i][SAVEGAME_COMMENT_LENGTH] = '\0';
+        loadable[i] = true;
+    }
 }
 
 void M_Menu_Load_f (void)

@@ -23,7 +23,7 @@ void VMU_init()
 int VMU_GetFreeblocks()
 {
     int i;
-    uint8 buf[512];
+    uint8_t buf[512];
 
     vmu_freeblocks = 0;
     vmu_totalblocks = 0;
@@ -47,9 +47,9 @@ int VMU_GetFreeblocks()
 }
 
 /* calcCRC() by Marcus Comstedt */
-uint16 VMU_calcCRC(const uint8_t *file_buf, int data_len)
+uint16_t VMU_calcCRC(const uint8_t *file_buf, int data_len)
 {
-    uint16 crc = 0;
+    uint16_t crc = 0;
     int i, j;
 
     for (i = 0; i < data_len; i++)

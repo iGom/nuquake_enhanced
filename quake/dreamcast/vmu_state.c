@@ -1,3 +1,4 @@
+#include <limits.h>
 
 /************************************************\
  * speud (27-06-2004)                           *
@@ -10,7 +11,7 @@
 \************************************************/
 
 #include <kos.h>
-#include <zlib/zlib.h>
+#include <zlib.h>
 
 #include "vmu_misc.h"
 
@@ -138,11 +139,10 @@ void Host_Savegame_f(void)
 {
    char name[256], comment[SAVEGAME_COMMENT_LENGTH + 1], *ptr, *file_buf;
    char buffer[8];
-   uint16 crc;
+   uint16_t crc;
    int i, filesize, total;
    gzFile f1;
    file_t f2;
-   FILE *f;
 
    extern cvar_t vmu_port;
    extern cvar_t vmu_unit;
@@ -294,7 +294,7 @@ for (i = 0; i < sv.num_edicts; i++)
        total++;
    }
 
-   file_buf = (char *)Hunk_TempAlloc(total + 1);
+   file_buf = (char *)malloc(total + 1);
    if (file_buf == NULL)
    {
        Con_Printf("ERROR: not enough memory.\n");
@@ -413,7 +413,7 @@ for (i = 0; i < sv.num_edicts; i++)
            return;
        }
 
-       f2 = fs_open(name, O_RDONLY);
+       f2 = fs_open(name, O_RDONLY | O_META);
        if (f2)
        {
            vmu_freeblocks += fs_total(f2) / 512;
@@ -434,8 +434,8 @@ for (i = 0; i < sv.num_edicts; i++)
    Con_Printf("Saving game to %s...\n", name);
    fs_unlink(name);
 
-   f = fopen(name, "w");
-   if (!f)
+   f2 = fs_open(name, O_WRONLY | O_CREAT | O_TRUNC | O_META);
+   if (f2 == FILEHND_INVALID)
    {
        Con_Printf("ERROR: couldn't open.\n");
        fs_unlink("/ram/compressed.gz");
@@ -443,8 +443,16 @@ for (i = 0; i < sv.num_edicts; i++)
        return;
    }
 
-   fwrite(file_buf, total, 1, f);
-   fclose(f);
+   ssize_t written = fs_write(f2, file_buf, total);
+   int result = fs_close(f2);
+
+   if (written != total || result != 0)
+   {
+       Con_Printf("ERROR: VMU write failed.\n");
+       fs_unlink("/ram/compressed.gz");
+       free(file_buf);
+       return;
+   }
 
    Con_Printf("[%d] ===== Save Game Complete =====\n", __LINE__);
 
@@ -466,12 +474,12 @@ Host_Loadgame_f
 static char str[32768];
 void Host_Loadgame_f(void)
 {
-   char name[MAX_OSPATH], mapname[MAX_QPATH], *compressed_buf, *uncompressed_buf;
+   char name[MAX_OSPATH], mapname[MAX_QPATH], *compressed_buf = NULL, *uncompressed_buf = NULL;
    const char *start;
    float time, tfloat, spawn_parms[NUM_SPAWN_PARMS];
    int entnum, version, i, r, uncompressed_size, offset = 0, head_len;
-   uint16 icons_n, crc, eyec_t;
-   uint32 compressed_size;
+   uint16_t icons_n, crc, eyec_t;
+   uint32_t compressed_size;
    edict_t *ent;
    file_t f1;
    gzFile f2;
@@ -483,12 +491,12 @@ void Host_Loadgame_f(void)
    Con_Printf("[%d] ===== Starting Load Game Function =====\n", __LINE__);
 
    if (cmd_source != src_command)
-       return;
+       goto cleanup;
 
    if (Cmd_Argc() != 2)
    {
        Con_Printf("load <savename> : load a game\n");
-       return;
+       goto cleanup;
    }
 
    cls.demonum = -1;
@@ -503,11 +511,11 @@ void Host_Loadgame_f(void)
    }
 
    Con_Printf("[%d] Opening compressed game from %s...\n", __LINE__, name);
-   f1 = fs_open(name, O_RDONLY);
-   if (!f1)
+   f1 = fs_open(name, O_RDONLY | O_META);
+   if (f1 == FILEHND_INVALID)
    {
        Con_Printf("[%d] ERROR: couldn't open.\n", __LINE__);
-       return;
+       goto cleanup;
    }
 
    Con_Printf("[%d] DEBUG: Reading VMU header\n", __LINE__);
@@ -518,7 +526,7 @@ void Host_Loadgame_f(void)
    {
        Con_Printf("[%d] ERROR: not a valid RADQuake game save. (%s)\n", __LINE__, str);
        fs_close(f1);
-       return;
+       goto cleanup;
    }
 
    fs_read(f1, &icons_n, 2);
@@ -527,7 +535,7 @@ void Host_Loadgame_f(void)
    {
        Con_Printf("[%d] ERROR: not a valid VMS icon. (%d)\n", __LINE__, icons_n);
        fs_close(f1);
-       return;
+       goto cleanup;
    }
 
    fs_seek(f1, 2, SEEK_CUR);
@@ -537,7 +545,7 @@ void Host_Loadgame_f(void)
    {
        Con_Printf("[%d] ERROR: not a valid VMS eyecatch. (%d)\n", __LINE__, eyec_t);
        fs_close(f1);
-       return;
+       goto cleanup;
    }
 
    fs_seek(f1, 70, SEEK_SET);
@@ -556,12 +564,12 @@ void Host_Loadgame_f(void)
 
    Con_Printf("[%d] DEBUG: Header length: %d, Compressed size: %d\n", __LINE__, head_len, compressed_size);
 
-   compressed_buf = (char *)Hunk_TempAlloc(compressed_size + 1);
+   compressed_buf = (char *)malloc(compressed_size + 1);
    if (compressed_buf == NULL)
    {
        Con_Printf("[%d] ERROR: not enough memory for compression buffer\n", __LINE__);
        fs_close(f1);
-       return;
+       goto cleanup;
    }
 
    fs_seek(f1, head_len, SEEK_SET);
@@ -570,10 +578,10 @@ void Host_Loadgame_f(void)
 
    Con_Printf("[%d] DEBUG: Writing compressed data to RAM\n", __LINE__);
    f1 = fs_open("/ram/compressed.gz", O_WRONLY);
-   if (!f1)
+   if (f1 == FILEHND_INVALID)
    {
        Con_Printf("[%d] ERROR: couldn't create RAM file\n", __LINE__);
-       return;
+       goto cleanup;
    }
 
    fs_write(f1, compressed_buf, compressed_size);
@@ -585,31 +593,63 @@ void Host_Loadgame_f(void)
    {
        Con_Printf("[%d] ERROR: couldn't open compressed file\n", __LINE__);
        fs_unlink("/ram/compressed.gz");
-       return;
+       goto cleanup;
    }
 
-   uncompressed_size = zlib_getlength("/ram/compressed.gz");
+   {
+       unsigned char chunk[4096];
+       int n;
+
+       uncompressed_size = 0;
+
+       while ((n = gzread(f2, chunk, sizeof(chunk))) > 0)
+       {
+           if (uncompressed_size > INT_MAX - 1 - n)
+           {
+               n = -1;
+               break;
+           }
+
+           uncompressed_size += n;
+       }
+
+       if (n < 0 || gzrewind(f2) != 0)
+       {
+           Con_Printf("ERROR: Invalid compressed save data.\n");
+           gzclose(f2);
+           fs_unlink("/ram/compressed.gz");
+           goto cleanup;
+       }
+   }
    Con_Printf("[%d] DEBUG: Uncompressed size: %d\n", __LINE__, uncompressed_size);
 
-   uncompressed_buf = (char *)Hunk_TempAlloc(uncompressed_size + 1);
+   uncompressed_buf = (char *)malloc(uncompressed_size + 1);
    if (uncompressed_buf == NULL)
    {
        Con_Printf("[%d] ERROR: not enough memory for uncompressed data\n", __LINE__);
        fs_unlink("/ram/compressed.gz");
        gzclose(f2);
-       return;
+       goto cleanup;
    }
 
-   gzread(f2, uncompressed_buf, uncompressed_size);
-   gzclose(f2);
+   int bytes_read = gzread(f2, uncompressed_buf, uncompressed_size);
+   int gz_status = gzclose(f2);
+
+   if (bytes_read != uncompressed_size || gz_status != Z_OK)
+   {
+       Con_Printf("ERROR: Incomplete save decompression.\n");
+       goto cleanup;
+   }
+
+   uncompressed_buf[uncompressed_size] = '\0';
 
    Con_Printf("[%d] DEBUG: Writing uncompressed data to RAM\n", __LINE__);
    f1 = fs_open("/ram/uncompressed.sav", O_WRONLY);
-   if (!f1)
+   if (f1 == FILEHND_INVALID)
    {
        Con_Printf("[%d] ERROR: couldn't create save file in RAM\n", __LINE__);
        fs_unlink("/ram/compressed.gz");
-       return;
+       goto cleanup;
    }
 
    fs_write(f1, uncompressed_buf, uncompressed_size);
@@ -622,7 +662,7 @@ void Host_Loadgame_f(void)
        Con_Printf("[%d] ERROR: couldn't open save file\n", __LINE__);
        fs_unlink("/ram/compressed.gz");
        fs_unlink("/ram/uncompressed.sav");
-       return;
+       goto cleanup;
    }
 
    version = DC_ScanInt(f);
@@ -633,7 +673,7 @@ void Host_Loadgame_f(void)
        fs_unlink("/ram/compressed.gz");
        fs_unlink("/ram/uncompressed.sav");
        fclose(f);
-       return;
+       goto cleanup;
    }
 
    DC_ScanString(f, str);
@@ -671,7 +711,7 @@ void Host_Loadgame_f(void)
        fs_unlink("/ram/compressed.gz");
        fs_unlink("/ram/uncompressed.sav");
        fclose(f);
-       return;
+       goto cleanup;
    }
 
    Con_Printf("[%d] DEBUG: Loading light styles\n", __LINE__);
@@ -681,7 +721,11 @@ void Host_Loadgame_f(void)
        sv.lightstyles[i] = (const char *)Hunk_Strdup(str, "lightstyles");
    }
 
+   offset = ftell(f);
    fclose(f);
+
+   if (offset < 0 || offset >= uncompressed_size)
+       goto cleanup;
 
    Con_Printf("[%d] DEBUG: Starting entity load from buffer at offset %d\n", __LINE__, offset);
    Con_Printf("[%d] DEBUG: Buffer content at offset: %02x %02x %02x %02x\n", __LINE__,
@@ -692,7 +736,6 @@ void Host_Loadgame_f(void)
 
    // Reset offset and start entity loading
    entnum = -1;
-   offset = 0;
 
    while (offset < uncompressed_size)
    {
@@ -729,7 +772,7 @@ void Host_Loadgame_f(void)
            Sys_Error("Loadgame buffer overflow");
 
        str[i] = 0;
-       Con_Printf("[%d] DEBUG: Entity data: %s\n", __LINE__, str);
+       Con_Printf("[%d] DEBUG: Entity data: %u bytes\n", __LINE__, (unsigned)strlen(str));
 
        start = COM_Parse(str);
        if (!com_token[0])
@@ -745,6 +788,9 @@ void Host_Loadgame_f(void)
        else
        {
            Con_Printf("[%d] DEBUG: Loading entity %d\n", __LINE__, entnum);
+           if (entnum >= sv.max_edicts)
+               Sys_Error("Invalid save entity index");
+
            ent = EDICT_NUM(entnum);
 
            if (entnum == 1)
@@ -757,35 +803,6 @@ void Host_Loadgame_f(void)
            ent->free = false;
            ED_ParseEdict(start, ent);
 
-           if (entnum == 1)
-           {
-               Con_Printf("[%d] DEBUG: Player entity post-parse:\n", __LINE__);
-               Con_Printf("  Health: %.1f\n", (double)ent->v.health);
-               Con_Printf("  Position: %.1f %.1f %.1f\n", 
-                   (double)ent->v.origin[0], 
-                   (double)ent->v.origin[1], 
-                   (double)ent->v.origin[2]);
-               
-               Con_Printf("[%d] DEBUG: Forcing player state\n", __LINE__);
-               ent->v.health = 100;
-               ent->v.deadflag = 0;
-               ent->v.movetype = MOVETYPE_WALK;
-               ent->v.solid = SOLID_SLIDEBOX;
-               ent->v.flags = FL_CLIENT | FL_ONGROUND;
-               ent->v.takedamage = DAMAGE_AIM;
-               ent->v.modelindex = SV_ModelIndex("progs/player.mdl");
-               ent->v.view_ofs[2] = 22;
-               ent->v.weaponmodel = 0;
-               ent->v.weaponframe = 0;
-               ent->v.effects = 0;
-               ent->v.weapon = 1;
-               ent->v.items = IT_SHOTGUN | IT_AXE;
-
-               Con_Printf("[%d] DEBUG: Player state after force:\n", __LINE__);
-               Con_Printf("  Health: %.1f\n", (double)ent->v.health);
-               Con_Printf("  Deadflag: %.0f\n", (double)ent->v.deadflag);
-           }
-
            if (!ent->free)
            {
                SV_LinkEdict(ent, false);
@@ -797,7 +814,12 @@ void Host_Loadgame_f(void)
    }
 
    Con_Printf("[%d] DEBUG: Loaded %d total entities\n", __LINE__, entnum);
+   if (entnum < svs.maxclients + 1)
+       Sys_Error("Invalid save entity count");
+
    sv.num_edicts = entnum;
+   sv.loadgame = true;
+   sv.paused = true;
    sv.time = time;
 
    Con_Printf("[%d] DEBUG: Setting spawn parameters\n", __LINE__);
@@ -812,12 +834,18 @@ void Host_Loadgame_f(void)
         sv.loadgame = true;
    }
 
-    free(compressed_buf);
+    
 	fs_unlink("/ram/compressed.gz");
-	free(uncompressed_buf);
+	
 	fs_unlink("/ram/uncompressed.sav");
 
    Con_Printf("[%d] ===== Load Game Complete =====\n", __LINE__);
+cleanup:
+    free(compressed_buf);
+    free(uncompressed_buf);
+    fs_unlink("/ram/compressed.gz");
+    fs_unlink("/ram/uncompressed.sav");
+
 }
 
 

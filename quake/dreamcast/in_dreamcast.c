@@ -307,7 +307,7 @@ static void IN_JoyMove(usercmd_t *cmd)
 	for (i = 0; i < JOY_MAX_AXES; i++)
 	{
 		// get the floating point zero-centered, potentially-inverted data for the current axis
-		fAxisValue = (float) ((int8)(&state->ltrig)[i])/128.0f;
+		fAxisValue = (float) ((int8_t)(&state->ltrig)[i])/128.0f;
 		// move centerpoint to zero
 		// convert range from -32768..32767 to -1..1 
 

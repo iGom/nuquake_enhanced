@@ -62,7 +62,7 @@ extern void arch_stk_trace(int n);
 void *__stack_chk_guard = (void *)0x69420A55;
 void __stack_chk_fail(void) {
   char strbuffer[1024];
-  uint32_t pr = arch_get_ret_addr();
+  uint32_t pr = (uintptr_t)__builtin_return_address(0);
 
   /* Reset video mode, clear screen */
   vid_set_mode(DM_640x480, PM_RGB565);
@@ -314,7 +314,7 @@ void Sys_Printf(char *fmt, ...) {
   char text[1024];
 
   va_start(argptr, fmt);
-  vsprintf(text, fmt, argptr);
+  vsnprintf(text, sizeof(text), fmt, argptr);
   va_end(argptr);
 
   // #ifndef QUIET
@@ -396,8 +396,7 @@ static void assert_hnd(const char *file, int line, const char *expr,
 
 // #include <SDL/SDL.h>
 // extern void handle_libc_overrides(void);
-KOS_INIT_FLAGS(INIT_CDROM | INIT_CONTROLLER | INIT_KEYBOARD | INIT_MOUSE |
-               INIT_VMU | INIT_NET);
+KOS_INIT_FLAGS(INIT_DEFAULT | INIT_NET);
 
 int main(int argc, char **argv) {
   (void)argc;
@@ -446,7 +445,7 @@ int main(int argc, char **argv) {
     }
 #endif
 
-  char *basedirs[7] = {"/pc",          /* just dumped files */
+  char *basedirs[8] = {"/cd", "/pc",          /* just dumped files */
                        "/pc/QUAKE",    /* installed  */
                        "/pc/QUAKE_SW", /* shareware */
                        "/pc/data",     /* official CD-ROM */
